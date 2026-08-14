@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 import registerBg from "../assets/register.avif";
+import { API_BASE } from "../config/api";
 
 export default function Register() {
   const [formData, setFormData] = useState({
@@ -13,7 +14,7 @@ export default function Register() {
     password: "",
     confirmPassword: ""
   });
-  
+
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -49,7 +50,7 @@ export default function Register() {
     setLoading(true);
 
     try {
-      await axios.post("http://localhost:5000/api/user/register", {
+      await axios.post(`${API_BASE}/api/user/register`, {
         fullname: formData.fullname,
         username: formData.username,
         email: formData.email,
@@ -58,7 +59,7 @@ export default function Register() {
       });
 
       toast.success("Đăng ký thành công! Vui lòng đăng nhập.");
-      navigate("/login"); 
+      navigate("/login");
 
     } catch (err) {
       console.error(err);
@@ -72,11 +73,11 @@ export default function Register() {
   return (
     <div className="w-full min-h-screen bg-gray-50 flex items-center justify-center p-4">
       <div className="w-full max-w-5xl grid md:grid-cols-2 gap-8 items-center bg-white rounded-2xl overflow-hidden shadow-xl">
-        
+
         <div className="hidden md:block h-full min-h-[800px] relative order-2 md:order-1">
-           <img 
-             src={registerBg} 
-             alt="Register background" 
+           <img
+             src={registerBg}
+             alt="Register background"
              className="w-full h-full object-cover"
            />
            <div className="absolute inset-0 bg-emerald-900/20"></div>
@@ -93,7 +94,7 @@ export default function Register() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            
+
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Họ và tên</label>
               <input type="text" name="fullname" placeholder="Nguyễn Văn A" value={formData.fullname} onChange={handleChange} required

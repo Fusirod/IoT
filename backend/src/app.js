@@ -1,7 +1,8 @@
 // backend/src/app.js
+require('dotenv').config();
+
 const express = require('express');
 const cors = require('cors');
-const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const { connectMQTT } = require('./services/mqttService');
@@ -11,12 +12,22 @@ const deviceRoutes = require('./routes/deviceRoute');
 const startAutoMail = require('./utils/autoMail');
 const chatRoutes = require('./routes/chatRoute');
 const predictRoutes = require('./routes/predictRoute');
+const actionRoutes = require('./routes/actionRoute');
 
-dotenv.config(); 
 const app = express();
 
-app.use(cors()); 
-app.use(express.json());
+const allowedOrigins = (process.env.FRONTEND_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin không được CORS cho phép'));
+  },
+}));
+app.use(express.json({ limit: '32kb' }));
 
 connectDB();
 const mqttClient = connectMQTT();
@@ -26,9 +37,10 @@ app.use('/api/sensors', sensorRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/devices', deviceRoutes);
 app.use('/api/predict', predictRoutes);
-app.use('/api/sensor-data', predictRoutes);
+app.use('/api/actions', actionRoutes);
+app.get('/api/health', (req, res) => res.json({ ok: true }));
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5005;
 const server = app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
   startAutoMail();

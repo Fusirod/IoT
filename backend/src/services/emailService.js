@@ -22,14 +22,14 @@ const sendEmail = async (toEmail, subject, htmlContent) => {
 
 const sendWeeklyReport = async (toEmail, reportData) => {
     const subject = `[Báo Cáo Tuần] (${reportData.startDate} - ${reportData.endDate})`;
-    
+
     const format = (num) => num ? Number(num).toFixed(1) : 0;
 
     const htmlContent = `
         <h3>BÁO CÁO HOẠT ĐỘNG TUẦN</h3>
         <p>Thời gian: ${reportData.startDate} đến ${reportData.endDate}</p>
         <hr>
-        
+
         <h4>1. Nhiệt độ (°C)</h4>
         <ul>
             <li>Trung bình: <b>${format(reportData.avgTemp)}</b></li>
@@ -56,7 +56,7 @@ const sendWeeklyReport = async (toEmail, reportData) => {
             <li>Tổng thời gian bơm: <b>${reportData.totalPumpMinutes} phút</b></li>
             <li>Điện năng tiêu thụ: <b>${format(reportData.totalConsumption)} Wh</b></li>
         </ul>
-        
+
         <hr>
         <p style="font-size: 12px; color: #666;">Báo cáo tự động từ hệ thống PlantCare.</p>
     `;
@@ -64,7 +64,21 @@ const sendWeeklyReport = async (toEmail, reportData) => {
     await sendEmail(toEmail, subject, htmlContent);
 };
 
-module.exports = { 
+const sendLowWaterAlert = async (toEmail, waterData) => {
+    const detail = waterData.waterSensorValid
+        ? `Mực nước còn ${Number(waterData.waterLevel).toFixed(1)} cm (${waterData.waterPercent}%).`
+        : 'Cảm biến mực nước không phản hồi ổn định.';
+    const htmlContent = `
+        <h3 style="color:#dc2626">CẢNH BÁO MỰC NƯỚC</h3>
+        <p>${detail}</p>
+        <p>Máy bơm đã được khóa an toàn. Vui lòng châm nước và kiểm tra cảm biến siêu âm.</p>
+        <p style="font-size:12px;color:#666">Thông báo tự động từ PlantCare.</p>
+    `;
+    await sendEmail(toEmail, '[PlantCare] Bể cạn nước', htmlContent);
+};
+
+module.exports = {
     sendEmail,
-    sendWeeklyReport
+    sendWeeklyReport,
+    sendLowWaterAlert
 };

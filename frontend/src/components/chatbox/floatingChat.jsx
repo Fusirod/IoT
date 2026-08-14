@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 // Đổi FaRobot thành FaCommentDots để đúng chất "tin nhắn" hơn
 import { FaRobot, FaTimes, FaPaperPlane, FaCommentDots } from 'react-icons/fa'; 
 import './floatingChat.css'; // <--- Import file CSS vừa tạo
+import apiClient from '../../services/apiClient';
 
 const FloatingChat = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -23,26 +24,24 @@ const FloatingChat = () => {
   const sendMessage = async () => {
     if (!input.trim() || isLoading) return;
 
-    const userMsg = { role: 'user', text: input };
+    const submittedInput = input.trim();
+    const userMsg = { role: 'user', text: submittedInput };
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://localhost:5000/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: input, history: history }),
+      const { data } = await apiClient.post('/api/chat', {
+        message: submittedInput,
+        history,
       });
-
-      const data = await response.json();
       
       const botMsg = { role: 'model', text: data.reply };
       setMessages(prev => [...prev, botMsg]);
       
       setHistory(prev => [
           ...prev, 
-          { role: "user", parts: [{ text: input }] },
+          { role: "user", parts: [{ text: submittedInput }] },
           { role: "model", parts: [{ text: data.reply }] }
       ]);
 

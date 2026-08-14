@@ -14,6 +14,13 @@ import FloatingChat from './components/chatbox/floatingChat';
 const MainLayout = () => {
   const navigate = useNavigate();
 
+  let currentUser = null;
+  try {
+    currentUser = JSON.parse(localStorage.getItem("user"));
+  } catch {
+    currentUser = null;
+  }
+
   const handleLogout = () => {
     const TOAST_ID = "logout-confirmation";
     if (toast.isActive(TOAST_ID)) return;
@@ -109,6 +116,17 @@ const MainLayout = () => {
         </nav>
 
         <div className="p-4 border-t border-emerald-800">
+          {currentUser && (
+            <div className="flex items-center gap-3 px-2 pb-4">
+              <div className="w-9 h-9 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-white shrink-0">
+                {(currentUser.fullname || currentUser.username || "?").charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white truncate">{currentUser.fullname}</p>
+                <p className="text-xs text-emerald-300 truncate">@{currentUser.username}</p>
+              </div>
+            </div>
+          )}
           <button
             onClick={handleLogout}
             className="flex items-center gap-3 w-full px-4 py-2 rounded-lg text-emerald-200 hover:text-white hover:bg-red-600/80 transition-colors duration-200"

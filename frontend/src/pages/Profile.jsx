@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
-import { FaUser, FaLock, FaEnvelope, FaSave, FaCamera, FaLeaf } from 'react-icons/fa';
-import { toast } from 'react-toastify';
+import { FaUser, FaLock, FaEnvelope, FaSave, FaLeaf } from 'react-icons/fa';
+import apiClient from '../services/apiClient';
 
 export default function Profile() {
   const [userInfo, setUserInfo] = useState({
@@ -22,22 +21,7 @@ export default function Profile() {
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const token = localStorage.getItem("token");
-
-        if (!token) {
-          alert("Bạn chưa đăng nhập");
-          setLoadingProfile(false);
-          return;
-        }
-
-        const res = await axios.get(
-          "http://localhost:5000/api/user/profile",
-          {
-            headers: {
-              Authorization: `Bearer ${token}`
-            }
-          }
-        );
+        const res = await apiClient.get('/api/user/profile');
 
         setUserInfo({
           name: res.data.fullname,
@@ -68,23 +52,7 @@ export default function Profile() {
     setLoading(true);
 
     try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        alert("Phiên đăng nhập hết hạn");
-        window.location.href = "/login";
-        return;
-      }
-
-      const res = await axios.put(
-        "http://localhost:5000/api/user/update-profile",
-        { fullname: userInfo.name },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const res = await apiClient.put('/api/user/update-profile', { fullname: userInfo.name });
 
       setUserInfo(prev => ({
         ...prev,
@@ -120,24 +88,11 @@ export default function Profile() {
     }
 
     try {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        alert("Phiên đăng nhập đã hết hạn");
-        window.location.href = "/login";
-        return;
-      }
-
-      await axios.put(
-        "http://localhost:5000/api/user/change-password",
+      await apiClient.put(
+        '/api/user/change-password',
         {
           currentPassword: passwords.current,
           newPassword: passwords.new,
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
         }
       );
 

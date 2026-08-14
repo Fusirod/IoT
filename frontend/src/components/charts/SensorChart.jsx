@@ -46,7 +46,7 @@ export default function SensorChart({
               tickFormatter={(str) => {
                   try {
                     return format(new Date(str), 'HH:mm');
-                  } catch (e) { return ""; }
+                  } catch { return ""; }
               }}
               stroke="#9CA3AF"
               fontSize={12}
@@ -65,7 +65,7 @@ export default function SensorChart({
               labelFormatter={(label) => {
                   try {
                     return format(new Date(label), 'HH:mm - dd/MM/yyyy');
-                  } catch (e) { return label; }
+                  } catch { return label; }
               }}
             />
             
