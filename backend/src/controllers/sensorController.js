@@ -1,10 +1,32 @@
 const SensorData = require('../models/SensorDataModel');
+const ActionLog = require('../models/ActionLogModel');
+const { getLatestSnapshot } = require('../services/mqttService');
+
+const getLastPumpOffAt = async () => {
+  const lastPumpOff = await ActionLog.findOne({
+    device: 'pump',
+    value: 'OFF',
+    type: 'state_change',
+  }).sort({ createdAt: -1 }).lean();
+  return lastPumpOff?.createdAt || null;
+};
 
 exports.getHistory = async (req, res) => {
   try {
-    const data = await SensorData.find()
-      .sort({ timestamp: -1 })
-      .limit(1000); 
+    const requestedLimit = Number.parseInt(req.query.limit, 10);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 10000) : 1000;
+    const query = {};
+
+    if (req.query.from || req.query.to) {
+      query.createdAt = {};
+      if (req.query.from) query.createdAt.$gte = new Date(req.query.from);
+      if (req.query.to) query.createdAt.$lte = new Date(req.query.to);
+    }
+
+    const data = await SensorData.find(query)
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean();
     res.json(data);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -13,13 +35,26 @@ exports.getHistory = async (req, res) => {
 
 exports.getLatest = async (req, res) => {
   try {
-    const latestData = await SensorData.findOne().sort({ timestamp: -1 });
+    const liveData = getLatestSnapshot();
+    const lastPumpOffAt = await getLastPumpOffAt();
 
-    if (!latestData)
-      return res.status(200).json(null);
+    if (liveData) {
+      return res.status(200).json({
+        ...liveData,
+        createdAt: liveData.receivedAt,
+        lastPumpOffAt,
+      });
+    }
 
-    res.status(200).json(latestData);
+    const latestData = await SensorData.findOne().sort({ createdAt: -1 }).lean();
+    if (!latestData) return res.status(200).json(null);
+
+    return res.status(200).json({
+      ...latestData,
+      deviceOnline: false,
+      lastPumpOffAt,
+    });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    return res.status(500).json({ message: err.message });
   }
 };

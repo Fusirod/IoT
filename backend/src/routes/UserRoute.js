@@ -9,7 +9,7 @@ router.post('/login', userController.login);
 router.post('/forgot-password', userController.forgotPassword);
 router.post('/reset-password', userController.resetPassword);
 
-router.get('/test-report', async (req, res) => {
+router.get('/test-report', verifyToken, async (req, res) => {
     try {
         await reportController.generateAndSendWeeklyReport();
         res.status(200).json({ message: "Đã kích hoạt gửi báo cáo" });

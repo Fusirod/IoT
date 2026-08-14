@@ -1,292 +1,201 @@
-import { useEffect, useState, useRef } from 'react';
-import axios from 'axios';
-import { FaTemperatureHigh, FaTint, FaWater, FaCloud } from 'react-icons/fa';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FaCloud, FaSun, FaTemperatureHigh, FaTint, FaWater } from 'react-icons/fa';
 import { formatDistanceToNow, isValid } from 'date-fns';
 import { vi } from 'date-fns/locale';
+import { toast } from 'react-toastify';
 
 import StatCard from '../components/cards/StatCard';
 import ControlCard from '../components/cards/ControlCard';
 import FastInfoCard from '../components/cards/FastInfoCard';
 import StatusBadge from '../components/common/StatusBadge';
-import { connectToMQTT } from '../services/mqttService';
-import { getHumStatus, getSoilStatus, getTempStatus, getWaterStatus } from '../utils/sensorUtils';
+import apiClient from '../services/apiClient';
+import {
+  getHumStatus,
+  getLightStatus,
+  getSoilStatus,
+  getTempStatus,
+  getWaterStatus,
+} from '../utils/sensorUtils';
 
-const TANK_HEIGHT = 100;
+const POLL_INTERVAL_MS = 2000;
+const PUMP_WATTAGE = 50;
+
+const INITIAL_SENSOR_DATA = {
+  temp: null,
+  hum: null,
+  dhtValid: false,
+  soil: null,
+  soilValid: false,
+  waterPercent: null,
+  waterLevel: null,
+  waterValid: false,
+  lightPercent: null,
+  ledOn: false,
+  lowWater: true,
+};
+
+const formatDuration = (seconds) => {
+  const safeSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (safeSeconds < 60) return `${safeSeconds} giây`;
+  const mins = Math.floor(safeSeconds / 60);
+  const remains = safeSeconds % 60;
+  return remains === 0 ? `${mins} phút` : `${mins} phút ${remains} giây`;
+};
 
 export default function Dashboard() {
-  const [sensorData, setSensorData] = useState({
-    temp: null,
-    hum: null,
-    soil: null,
-    water: null
-  });
-
+  const [sensorData, setSensorData] = useState(INITIAL_SENSOR_DATA);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [pumpStatus, setPumpStatus] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState('connecting');
-  const [isAutoMode, setIsAutoMode] = useState(false);
+  const [isAutoMode, setIsAutoMode] = useState(true);
   const [pumpRuntime, setPumpRuntime] = useState(0);
   const [lastRun, setLastRun] = useState(null);
+  const [pendingDevice, setPendingDevice] = useState(null);
+  const previousLowWater = useRef(null);
 
-  const fetchLatestData = async () => {
+  const fetchLatestData = useCallback(async () => {
     try {
-      const res = await axios.get('http://localhost:5000/api/sensors/latest');
-      const data = res.data;
-
-      if (data) {
-        setSensorData({
-          temp: data.temperature,
-          hum: data.humidity,
-          soil: data.soilMoisture,
-          water: data.waterDistance
-        });
-
-        setPumpStatus(data.pumpState);
-        setPumpRuntime(data.pumpRuntime || 0);
-
-        const dataTime = new Date(data.createdAt);
-        setLastUpdated(dataTime);
-
-        if (!data.pumpState) {
-          setLastRun(dataTime);
-        }
+      const { data } = await apiClient.get('/api/sensors/latest');
+      if (!data) {
+        setConnectionStatus('disconnected');
+        return;
       }
-    } catch (err) {
-      console.error("Lỗi khi tải dữ liệu ban đầu:", err);
-    }
-  }
 
-  useEffect(() => {
-    let interval = null;
-    if (pumpStatus) {
-      interval = setInterval(() => {
-        setPumpRuntime(prev => prev + 1);
-      }, 1000);
-    } else {
-      clearInterval(interval);
-    }
-
-    return () => clearInterval(interval);
-  }, [pumpStatus]);
-
-  const handleTogglePump = async (newState) => {
-    if (isAutoMode) return;
-    setPumpStatus(newState);
-    console.log(`[Manual] Pump set to: ${newState ? 'ON' : 'OFF'}`);
-
-    try {
-      await axios.post('http://localhost:5000/api/devices/control', {
-        device: 'pump',
-        status: newState ? 'ON' : 'OFF',
+      const waterValid = data.waterSensorValid ?? false;
+      const lowWater = data.lowWater ?? !waterValid;
+      setSensorData({
+        temp: data.temperature,
+        hum: data.humidity,
+        dhtValid: data.dhtSensorValid ?? true,
+        soil: data.soilMoisture,
+        soilValid: data.soilSensorValid ?? true,
+        waterPercent: data.waterPercent ?? 0,
+        waterLevel: data.waterLevel ?? 0,
+        waterValid,
+        lightPercent: data.lightPercent ?? 0,
+        ledOn: Boolean(data.ledState),
+        lowWater,
       });
-    } catch (err) {
-      console.error("Lỗi gửi lệnh điều khiển bơm:", err);
-      setPumpStatus(!newState);
-    }
-  }
+      setPumpStatus(Boolean(data.pumpState));
+      setIsAutoMode(data.autoMode ?? true);
+      setPumpRuntime(data.pumpRuntime || 0);
+      setLastUpdated(new Date(data.receivedAt || data.createdAt));
+      setLastRun(data.lastPumpOffAt ? new Date(data.lastPumpOffAt) : null);
+      setConnectionStatus(data.deviceOnline ? 'connected' : 'disconnected');
 
-  const handleToggleMode = async (newMode) => {
-    setIsAutoMode(newMode);
-    if (newMode === true)
-      setPumpStatus(false)
-    console.log(`[System] Mode set to: ${newMode ? 'AUTO' : 'MANUAL'}`);
-
-    try {
-      await axios.post('http://localhost:5000/api/devices/control', {
-        device: 'auto',
-        status: newMode ? 'ON' : 'OFF',
-      });
-    } catch (err) {
-      console.error("Lỗi đổi chế độ:", err);
-      setIsAutoMode(!newMode);
-    }
-  }
-
-  useEffect(() => {
-    fetchLatestData();
-
-    const handleNewMessage = (message) => {
-      try {
-        const parsed = JSON.parse(message);
-
-        setLastUpdated(new Date());
-
-        setSensorData({
-          temp: parsed.temp !== undefined ? parsed.temp : 0,
-          hum: parsed.hum !== undefined ? parsed.hum : 0,
-          soil: parsed.soil !== undefined ? parsed.soil : 0,
-          water: parsed.water !== undefined ? parsed.water : 0
-        });
-
-        if (parsed.pump !== undefined) {
-          const newPumpStatus = parsed.pump === 1;
-
-          setPumpStatus(prevStatus => {
-            if (prevStatus === true && newPumpStatus === false)
-              setLastRun(new Date());
-            return newPumpStatus;
-          });
-        }
-
-        if (parsed.auto !== undefined) {
-          setIsAutoMode(parsed.auto === 1);
-        }
-
-        if (parsed.runtime !== undefined) {
-          const totalTime = parseInt(parsed.runtime, 10);
-          setPumpRuntime(prev => (totalTime > prev ? totalTime : prev));
-        }
-
-      } catch (err) {
-        console.error("Lỗi JSON:", err);
+      if (lowWater && previousLowWater.current === false) {
+        toast.warning(waterValid
+          ? 'Mực nước dưới 4 cm — máy bơm đã bị khóa an toàn.'
+          : 'Mất tín hiệu cảm biến nước — máy bơm đã bị khóa an toàn.');
       }
-    };
-
-    const client = connectToMQTT(handleNewMessage);
-
-    if (client) {
-      client.on('connect', () => setConnectionStatus('connected'));
-      client.on('offline', () => setConnectionStatus('disconnected'));
+      previousLowWater.current = lowWater;
+    } catch (err) {
+      setConnectionStatus('disconnected');
+      console.error('Lỗi khi tải dữ liệu realtime:', err.message);
     }
-
-    return () => {
-      if (client) client.end();
-    };
   }, []);
 
-  const isLoading = sensorData.temp === null;
-  const tempStatus = isLoading ? { label: '...', color: 'gray' } : getTempStatus(sensorData.temp);
-  const humStatus = isLoading ? { label: '...', color: 'gray' } : getHumStatus(sensorData.hum);
-  const soilStatus = isLoading ? { label: '...', color: 'gray' } : getSoilStatus(sensorData.soil);
+  useEffect(() => {
+    let active = true;
+    const poll = async () => {
+      if (active) await fetchLatestData();
+    };
+    void poll();
+    const interval = window.setInterval(poll, POLL_INTERVAL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [fetchLatestData]);
 
-  const calculateWaterPercent = (dist) => {
-    if (dist > TANK_HEIGHT) return 0;
-    const waterLevel = TANK_HEIGHT - dist;
-    const percent = (waterLevel / TANK_HEIGHT) * 100;
-    return Math.max(0, Math.min(100, percent));
+  const sendControlCommand = async (device, enabled) => {
+    setPendingDevice(device);
+    try {
+      const response = await apiClient.post('/api/devices/control', {
+        device,
+        status: enabled ? 'ON' : 'OFF',
+      });
+
+      if (response.status === 202) toast.info(response.data.message);
+      else toast.success(response.data.message);
+      await fetchLatestData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Không gửi được lệnh tới ESP32');
+    } finally {
+      setPendingDevice(null);
+    }
   };
-  const waterPercent = isLoading ? 0 : calculateWaterPercent(sensorData.water);
-  const waterStatusInfo = isLoading ? { label: '...', color: 'gray' } : getWaterStatus(waterPercent);
 
-  const PUMP_WATTAGE = 50;
+  const isLoading = sensorData.temp === null;
+  const tempStatus = isLoading
+    ? { label: '...', color: 'gray' }
+    : !sensorData.dhtValid ? { label: 'Lỗi cảm biến', color: 'red' } : getTempStatus(sensorData.temp);
+  const humStatus = isLoading
+    ? { label: '...', color: 'gray' }
+    : !sensorData.dhtValid ? { label: 'Lỗi cảm biến', color: 'red' } : getHumStatus(sensorData.hum);
+  const soilStatus = isLoading
+    ? { label: '...', color: 'gray' }
+    : !sensorData.soilValid
+      ? { label: 'Lỗi cảm biến', color: 'red' }
+      : getSoilStatus(sensorData.soil);
+  const waterStatus = isLoading
+    ? { label: '...', color: 'gray' }
+    : !sensorData.waterValid
+      ? { label: 'Lỗi cảm biến', color: 'red' }
+      : getWaterStatus(sensorData.waterPercent);
+  const lightStatus = isLoading
+    ? { label: '...', color: 'gray' }
+    : getLightStatus(sensorData.lightPercent, sensorData.ledOn);
 
-  const formatDuration = (seconds) => {
-    if (!seconds)
-      return "0 giây";
-    if (seconds < 60)
-      return `${seconds} giây`;
-    const mins = Math.floor(seconds / 60);
-    const remains = seconds % 60;
-    if (remains === 0)
-      return `${mins} phút`;
-    return `${mins} phút ${remains} giây`;
+  let lastRunText = 'Chưa có dữ liệu';
+  if (pumpStatus) lastRunText = 'Đang hoạt động';
+  else if (lastRun && isValid(lastRun)) {
+    lastRunText = formatDistanceToNow(lastRun, { addSuffix: true, locale: vi });
   }
 
-  const calculateConsumption = (seconds) => {
-    const hours = seconds / 3600;
-    const wh = hours * PUMP_WATTAGE;
-    return `${wh.toFixed(2)} wh`;
-  }
-
-  let lastRunText = "Chưa có dữ liệu";
-  if (pumpStatus)
-    lastRunText = "Đang hoạt động"
-  else if (lastRun) {
-    lastRunText = formatDistanceToNow(lastRun, {
-      addSuffix: true,
-      locale: vi
-    });
-  }
+  const consumptionWh = ((pumpRuntime / 3600) * PUMP_WATTAGE).toFixed(2);
+  const controlsOffline = connectionStatus !== 'connected';
 
   return (
     <div className="space-y-8 p-6 bg-gray-50 min-h-screen">
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-2xl font-bold text-gray-800">Dashboard</h2>
-          {lastUpdated && (
+          {lastUpdated && isValid(lastUpdated) && (
             <p className="text-xs text-gray-500 mt-1">
-              Cập nhật: {(() => {
-                const dateObj = new Date(lastUpdated);
-                if (isValid(dateObj)) {
-                  return formatDistanceToNow(dateObj, { addSuffix: true, locale: vi });
-                }
-                return "Đang cập nhật...";
-              })()}
+              Cập nhật {formatDistanceToNow(lastUpdated, { addSuffix: true, locale: vi })}
             </p>
           )}
         </div>
         <StatusBadge status={connectionStatus} />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 justify-items-center">
-        <StatCard
-          title="Nhiệt độ"
-          status={tempStatus.label}
-          color={tempStatus.color}
-          value={sensorData.temp}
-          unit="°C"
-          min={0}
-          max={50}
-          icon={FaTemperatureHigh}
-          loading={isLoading}
-        />
-        <StatCard
-          title="Độ ẩm không khí"
-          status={humStatus.label}
-          color={humStatus.color}
-          value={sensorData.hum || 0}
-          unit="%"
-          min={0}
-          max={100}
-          icon={FaCloud}
-          loading={isLoading}
-        />
-        <StatCard
-          title="Độ ẩm đất"
-          status={soilStatus.label}
-          color={soilStatus.color}
-          value={sensorData.soil || 0}
-          unit="%"
-          min={0}
-          max={100}
-          icon={FaTint}
-          loading={isLoading}
-        />
-        <StatCard
-          title="Mực nước bể chứa"
-          status={waterStatusInfo.label}
-          color={waterStatusInfo.color}
-          value={waterPercent}
-          unit="%"
-          min={0}
-          max={100}
-          type="tank"
-          icon={FaWater}
-          loading={isLoading}
-        />
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 justify-items-center">
+        <StatCard title="Nhiệt độ" status={tempStatus.label} color={tempStatus.color} value={sensorData.temp} unit="°C" min={0} max={50} icon={FaTemperatureHigh} loading={isLoading} />
+        <StatCard title="Độ ẩm không khí" status={humStatus.label} color={humStatus.color} value={sensorData.hum ?? 0} unit="%" icon={FaCloud} loading={isLoading} />
+        <StatCard title="Độ ẩm đất" status={soilStatus.label} color={soilStatus.color} value={sensorData.soil ?? 0} unit="%" icon={FaTint} loading={isLoading} />
+        <StatCard title="Mực nước bể chứa" status={waterStatus.label} color={waterStatus.color} value={sensorData.waterPercent ?? 0} unit="%" type="tank" icon={FaWater} loading={isLoading} />
+        <StatCard title={`Ánh sáng · Đèn ${sensorData.ledOn ? 'BẬT' : 'TẮT'}`} status={lightStatus.label} color={lightStatus.color} value={sensorData.lightPercent ?? 0} unit="%" icon={FaSun} loading={isLoading} />
       </div>
 
       <div className="space-y-4">
         <h3 className="text-2xl font-bold text-gray-800">Điều khiển thiết bị</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 justify-items-center md:justify-items-stretch">
-          <div className="w-full flex justify-center md:justify-start">
-            <ControlCard
-              title="Máy bơm nước"
-              pumpStatus={pumpStatus}
-              autoMode={isAutoMode}
-              onActivePump={handleTogglePump}
-              onAutoMode={handleToggleMode}
-              loading={false}
-            />
-          </div>
-
-          <div className="w-full flex justify-center md:justify-end">
-            <FastInfoCard
-              lastRun={lastRunText}
-              totalDuration={formatDuration(pumpRuntime)}
-              consumption={calculateConsumption(pumpRuntime)}
-            />
-          </div>
+          <ControlCard
+            title="Máy bơm nước"
+            pumpStatus={pumpStatus}
+            autoMode={isAutoMode}
+            onActivePump={(enabled) => sendControlCommand('pump', enabled)}
+            onAutoMode={(enabled) => sendControlCommand('auto', enabled)}
+            pumpDisabled={controlsOffline || Boolean(pendingDevice) || sensorData.lowWater}
+            modeDisabled={controlsOffline || Boolean(pendingDevice)}
+            pendingLabel={pendingDevice ? 'Đang chờ ESP32 xác nhận...' : ''}
+          />
+          <FastInfoCard
+            lastRun={lastRunText}
+            totalDuration={formatDuration(pumpRuntime)}
+            consumption={`${consumptionWh} Wh`}
+          />
         </div>
       </div>
     </div>

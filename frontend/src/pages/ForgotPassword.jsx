@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
+import { API_BASE } from '../config/api';
 
 const ForgotPassword = () => {
   const navigate = useNavigate();
 
-  const [step, setStep] = useState(1); 
+  const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
 
   const [serverHash, setServerHash] = useState('');
-  
+
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  
+
   const [message, setMessage] = useState({ type: '', text: '' });
 
   const handleSendEmail = async (e) => {
@@ -22,16 +23,16 @@ const ForgotPassword = () => {
     setMessage({ type: '', text: '' });
 
     try {
-      const res = await axios.post('http://localhost:5000/api/user/forgot-password', { email });
-      
+      const res = await axios.post(`${API_BASE}/api/user/forgot-password`, { email });
+
       setServerHash(res.data.hash);
-      
+
       setStep(2);
       setMessage({ type: 'success', text: 'Mã OTP đã được gửi tới email của bạn!' });
     } catch (err) {
-      setMessage({ 
-        type: 'error', 
-        text: err.response?.data?.message || 'Không tìm thấy email hoặc lỗi server.' 
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Không tìm thấy email hoặc lỗi server.'
       });
     } finally {
       setLoading(false);
@@ -47,18 +48,18 @@ const ForgotPassword = () => {
       const payload = {
         email,
         otp,
-        hash: serverHash, 
+        hash: serverHash,
         newPassword
       };
 
-      await axios.post('http://localhost:5000/api/user/reset-password', payload);
+      await axios.post(`${API_BASE}/api/user/reset-password`, payload);
 
       alert('Đổi mật khẩu thành công! Vui lòng đăng nhập lại.');
       navigate('/login');
     } catch (err) {
-      setMessage({ 
-        type: 'error', 
-        text: err.response?.data?.message || 'Mã OTP không đúng hoặc đã hết hạn.' 
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Mã OTP không đúng hoặc đã hết hạn.'
       });
     } finally {
       setLoading(false);
@@ -74,16 +75,16 @@ const ForgotPassword = () => {
             {step === 1 ? 'Quên Mật Khẩu?' : 'Đặt Lại Mật Khẩu'}
           </h2>
           <p className="text-gray-500 mt-2 text-sm">
-            {step === 1 
-              ? 'Nhập email để nhận mã xác thực OTP.' 
+            {step === 1
+              ? 'Nhập email để nhận mã xác thực OTP.'
               : 'Nhập mã OTP và mật khẩu mới của bạn.'}
           </p>
         </div>
 
         {message.text && (
           <div className={`mb-6 p-3 rounded-lg text-sm text-center font-medium ${
-            message.type === 'error' 
-              ? 'bg-red-100 text-red-700 border border-red-200' 
+            message.type === 'error'
+              ? 'bg-red-100 text-red-700 border border-red-200'
               : 'bg-green-100 text-green-700 border border-green-200'
           }`}>
             {message.text}

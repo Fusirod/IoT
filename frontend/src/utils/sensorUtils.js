@@ -45,10 +45,10 @@ export const getWaterStatus = (percent) => {
   return { label: 'Tràn', color: 'red' };
 };
 
-// export const getLightStatus = (percent) => {
-//   if (percent <= 15) return { label: 'Tối', color: 'gray' };
-//   if (percent <= 40) return { label: 'Thấp', color: 'yellow' };
-//   if (percent <= 65) return { label: 'Trung bình', color: 'green' };
-//   if (percent <= 80) return { label: 'Sáng', color: 'blue' };
-//   return { label: 'Rất mạnh', color: 'red' };
-// };
+export const getLightStatus = (percent, ledOn = false) => {
+  if (ledOn) return { label: 'Thiếu sáng · đèn đang bật', color: 'yellow' };
+  if (percent <= 20) return { label: 'Tối', color: 'gray' };
+  if (percent <= 50) return { label: 'Ánh sáng thấp', color: 'yellow' };
+  if (percent <= 80) return { label: 'Đủ sáng', color: 'green' };
+  return { label: 'Rất sáng', color: 'blue' };
+};

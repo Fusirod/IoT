@@ -4,28 +4,28 @@ import { format } from 'date-fns';
 
 export default function DataTable({ data = [], loading = false }) {
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10; 
+  const itemsPerPage = 10;
 
   const safeData = Array.isArray(data) ? data : [];
-  const sortedData = [...safeData].sort((a, b) => 
+  const sortedData = [...safeData].sort((a, b) =>
     new Date(b.timestamp) - new Date(a.timestamp)
   );
-  
+
   const totalPages = Math.ceil(sortedData.length / itemsPerPage);
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const currentItems = sortedData.slice(indexOfFirstItem, indexOfLastItem);
 
   const exportToCSV = () => {
-    const headers = ["Thoi gian,Nhiet do,Do am KK,Do am Dat,Muc nuoc"];
-    const rows = sortedData.map(item => 
-      `${format(new Date(item.timestamp), 'HH:mm dd/MM/yyyy')},${item.temp},${item.hum},${item.soil},${item.waterlevel}`
+    const headers = ["Thoi gian,Nhiet do,Do am KK,Do am Dat,Muc nuoc,Anh sang,Bom,Che do"];
+    const rows = sortedData.map(item =>
+      `${format(new Date(item.timestamp), 'HH:mm dd/MM/yyyy')},${item.temp},${item.hum},${item.soilValid ? item.soil : 'LOI'},${item.waterlevel},${item.light},${item.pump ? 'ON' : 'OFF'},${item.mode}`
     );
 
     const csvContent = [headers, ...rows].join("\n");
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
-    
+
     const link = document.createElement("a");
     link.href = url;
     const fileName = `nhat_ky_du_lieu_${format(new Date(), 'ddMMyyyy_HHmm')}.csv`;
@@ -33,6 +33,7 @@ export default function DataTable({ data = [], loading = false }) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   if (loading) {
@@ -57,8 +58,8 @@ export default function DataTable({ data = [], loading = false }) {
             Tổng cộng: <span className="font-bold text-gray-800">{safeData.length}</span> bản ghi
           </p>
         </div>
-        
-        <button 
+
+        <button
           onClick={exportToCSV}
           disabled={safeData.length === 0}
           className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white text-sm font-bold rounded-lg hover:bg-emerald-700 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
@@ -76,36 +77,44 @@ export default function DataTable({ data = [], loading = false }) {
               <th className="p-4 bg-gray-50">Độ ẩm KK</th>
               <th className="p-4 bg-gray-50">Độ ẩm đất</th>
               <th className="p-4 bg-gray-50">Mực nước</th>
+              <th className="p-4 bg-gray-50">Ánh sáng</th>
+              <th className="p-4 bg-gray-50">Bơm</th>
+              <th className="p-4 bg-gray-50">Chế độ</th>
             </tr>
           </thead>
           <tbody className="text-sm divide-y divide-gray-100 bg-white">
             {currentItems.map((item, index) => (
-              <tr key={index} className="hover:bg-gray-50 transition group">
+              <tr key={item.id || `${item.timestamp}-${index}`} className="hover:bg-gray-50 transition group">
                 <td className="p-4 text-gray-500 font-mono group-hover:text-gray-700">
                   {format(new Date(item.timestamp), 'HH:mm dd/MM/yyyy')}
                 </td>
-                
+
                 <td className={`p-4 font-bold ${item.temp > 35 ? 'text-red-600' : 'text-gray-700'}`}>
                     {item.temp}°C
                 </td>
-                
+
                 <td className="p-4 font-bold text-emerald-600">
                     {item.hum}%
                 </td>
-            
-                <td className={`p-4 font-bold ${item.soil < 40 ? 'text-orange-500' : 'text-blue-600'}`}>
-                    {item.soil}%
+
+                <td className={`p-4 font-bold ${!item.soilValid ? 'text-red-500' : item.soil < 40 ? 'text-orange-500' : 'text-blue-600'}`}>
+                    {item.soilValid ? `${item.soil}%` : 'Lỗi cảm biến'}
                 </td>
-               
+
                 <td className={`p-4 font-bold ${item.waterlevel < 20 ? 'text-red-500' : 'text-cyan-600'}`}>
                     {item.waterlevel}%
                 </td>
+                <td className="p-4 font-bold text-yellow-600">{item.light}%</td>
+                <td className={`p-4 font-bold ${item.pump ? 'text-green-600' : 'text-gray-500'}`}>
+                    {item.pump ? 'BẬT' : 'TẮT'}
+                </td>
+                <td className="p-4 font-medium text-gray-700">{item.mode}</td>
               </tr>
             ))}
 
             {safeData.length === 0 && (
                 <tr>
-                    <td colSpan="5" className="p-12 text-center text-gray-400 italic">
+                    <td colSpan="8" className="p-12 text-center text-gray-400 italic">
                         Chưa có dữ liệu nào được ghi nhận.
                     </td>
                 </tr>

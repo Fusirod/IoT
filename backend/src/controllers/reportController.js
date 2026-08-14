@@ -33,7 +33,9 @@ const generateAndSendWeeklyReport = async () => {
                     minHum: { $min: "$humidity" },
                     minSoil: { $min: "$soilMoisture" },
 
-                    totalRuntimeSeconds: { $sum: "$pumpRuntime" } 
+                    // pumpRuntime la bo dem tich luy cua ESP32; chi cong delta
+                    // giua cac snapshot de khong dem trung hang tram lan.
+                    totalRuntimeSeconds: { $sum: "$pumpRuntimeDelta" }
                 }
             }
         ]);

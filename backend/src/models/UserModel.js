@@ -4,19 +4,22 @@ const UserSchema = new mongoose.Schema({
   fullname: {
     type: String,
     required: true,
-    min: 2,
+    minlength: 2,
   },
   username: {
     type: String,
     required: true,
     unique: true,
-    min: 3,
+    minlength: 3,
+    trim: true,
   },
   email: {
     type: String,
     required: true,
     unique: true,
-    max: 50,
+    maxlength: 50,
+    trim: true,
+    lowercase: true,
   },
   phone: {
     type: String,
@@ -25,7 +28,7 @@ const UserSchema = new mongoose.Schema({
   password: {
     type: String,
     required: true,
-    min: 6,
+    minlength: 6,
   },
   otpCode: {
     type: String,
