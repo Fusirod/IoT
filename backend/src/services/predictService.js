@@ -1,96 +1,78 @@
 const SensorData = require('../models/SensorDataModel');
+const weatherModel = require('../../ML/model_weights.json');
 
-const calculateDecay = (distanceInHours) => {
-    const lambda = 12; 
-    return Math.exp(-distanceInHours / lambda);
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+const predictNextHour = ({ tempNow, humidNow, targetHour }) => {
+  const angle = (2 * Math.PI * targetHour) / 24;
+  const rawInputs = [tempNow, humidNow, Math.sin(angle), Math.cos(angle)];
+  const normalizedInputs = rawInputs.map(
+    (value, index) => (value - weatherModel.input_mean[index]) / weatherModel.input_std[index],
+  );
+  const designRow = [1, ...normalizedInputs];
+  const normalizedOutputs = weatherModel.weights.map((weights) => (
+    weights.reduce((total, weight, index) => total + weight * designRow[index], 0)
+  ));
+
+  return {
+    temperature: clamp(
+      normalizedOutputs[0] * weatherModel.output_std[0] + weatherModel.output_mean[0],
+      -10,
+      60,
+    ),
+    humidity: clamp(
+      normalizedOutputs[1] * weatherModel.output_std[1] + weatherModel.output_mean[1],
+      0,
+      100,
+    ),
+  };
 };
 
-exports.predict24Hours = async (targetDate, currentReadings) => {
-    const targetMonth = targetDate.getMonth() + 1; 
+exports.predict24Hours = async (_targetDate, currentReadings) => {
+  if (!Number.isFinite(currentReadings?.temp) || !Number.isFinite(currentReadings?.hum)) {
+    return [];
+  }
 
-    const stats = await SensorData.aggregate([
-        {
-            $project: {
-                temperature: 1, humidity: 1,
-                hour: { $hour: { date: "$createdAt", timezone: "+07:00" } },
-                month: { $month: { date: "$createdAt", timezone: "+07:00" } }
-            }
-        },
-        { $match: { month: targetMonth } },
-        {
-            $group: {
-                _id: "$hour", 
-                avgTemp: { $avg: "$temperature" },
-                avgHum: { $avg: "$humidity" },
-                sampleCount: { $sum: 1 } 
-            }
-        },
-        { $sort: { _id: 1 } }
-    ]);
+  const currentHourVN = (new Date().getUTCHours() + 7) % 24;
+  const hoursUntilTomorrow = 24 - currentHourVN;
+  let state = {
+    temperature: currentReadings.temp,
+    humidity: currentReadings.hum,
+  };
+  const forecast = [];
 
-    let tempBias = 0;
-    let humBias = 0;
+  for (let step = 1; step <= hoursUntilTomorrow + 23; step += 1) {
+    const targetHour = (currentHourVN + step) % 24;
+    state = predictNextHour({
+      tempNow: state.temperature,
+      humidNow: state.humidity,
+      targetHour,
+    });
 
-    const now = new Date();
-    const currentHourVN = (now.getUTCHours() + 7) % 24; 
-
-    const historyNow = stats.find(item => item._id === currentHourVN);
-
-    if (currentReadings && historyNow) {
-        tempBias = currentReadings.temp - historyNow.avgTemp;
-        humBias = currentReadings.hum - historyNow.avgHum;
-
-        console.log(`[AI Logic] Hiện tại (${currentHourVN}h): ${currentReadings.temp}°C. Lịch sử: ${historyNow.avgTemp.toFixed(1)}°C.`);
-        console.log(`[AI Logic] Độ lệch gốc (Bias): ${tempBias.toFixed(2)}°C. Sẽ giảm dần trong 24h tới.`);
+    if (step >= hoursUntilTomorrow) {
+      forecast.push({
+        hour: targetHour,
+        temperature: Number(state.temperature.toFixed(1)),
+        humidity: Number(state.humidity.toFixed(1)),
+        reliability: 'ml',
+      });
     }
+  }
 
-    const fullDayForecast = [];
-    
-    for (let i = 0; i < 24; i++) {
-        const hourData = stats.find(item => item._id === i);
-        
-        if (hourData) {
-            const hoursDistance = (24 - currentHourVN) + i;
-
-            const decayFactor = calculateDecay(hoursDistance);
-
-            let predictedTemp = hourData.avgTemp + (tempBias * decayFactor);
-            let predictedHum = hourData.avgHum + (humBias * decayFactor);
-
-            predictedHum = Math.max(0, Math.min(100, predictedHum));
-
-            fullDayForecast.push({
-                hour: i,
-                temperature: parseFloat(predictedTemp.toFixed(1)),
-                humidity: parseFloat(predictedHum.toFixed(1)),
-                
-                _debug: {
-                    historical: parseFloat(hourData.avgTemp.toFixed(1)),
-                    biasUsed: parseFloat((tempBias * decayFactor).toFixed(2)),
-                    decayFactor: parseFloat(decayFactor.toFixed(2)),
-                    hoursAway: hoursDistance
-                },
-                reliability: "high"
-            });
-        } else {
-            fullDayForecast.push({
-                hour: i,
-                temperature: null,
-                humidity: null,
-                reliability: "none"
-            });
-        }
-    }
-
-    return fullDayForecast;
+  return forecast;
 };
 
 exports.updateModelWithRealData = async (newData) => {
-    try {
-        const sensorEntry = new SensorData(newData);
-        await sensorEntry.save();
-        return sensorEntry;
-    } catch (error) {
-        throw new Error("Lỗi khi cập nhật dữ liệu huấn luyện: " + error.message);
-    }
+  try {
+    const sensorEntry = new SensorData(newData);
+    await sensorEntry.save();
+    return sensorEntry;
+  } catch (error) {
+    throw new Error(`Lỗi khi cập nhật dữ liệu huấn luyện: ${error.message}`);
+  }
+};
+
+exports._test = {
+  predictNextHour,
+  weatherModel,
 };

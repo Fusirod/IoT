@@ -21,6 +21,9 @@ compile_commands.json
 
 # Tool caches and test output
 .cache/
+.npm-cache/
+__pycache__/
+*.py[cod]
 .eslintcache
 .stylelintcache
 .nyc_output/

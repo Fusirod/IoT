@@ -7,6 +7,7 @@ import WeeklyChart from '../components/charts/WeeklyChart';
 import DataTable from '../components/tables/DataTable';
 import WeatherChart from '../components/charts/WeatherChart';
 import apiClient from '../services/apiClient';
+import { buildTomorrowForecast } from '../models/weatherModel';
 
 const TANK_HEIGHT_CM = 15;
 const METRIC_LABELS = {
@@ -47,9 +48,9 @@ export default function History() {
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [historyResult, forecastResult] = await Promise.allSettled([
+      const [historyResult, latestResult] = await Promise.allSettled([
         apiClient.get('/api/sensors/history?limit=10000'),
-        apiClient.get('/api/predict/tomorrow'),
+        apiClient.get('/api/sensors/latest'),
       ]);
 
       if (historyResult.status === 'fulfilled') {
@@ -61,10 +62,15 @@ export default function History() {
         console.error('Lỗi khi tải dữ liệu lịch sử:', historyResult.reason?.message);
       }
 
-      if (forecastResult.status === 'fulfilled') {
-        setForecastData(forecastResult.value.data?.forecast || []);
+      if (latestResult.status === 'fulfilled') {
+        const latest = latestResult.value.data;
+        setForecastData(buildTomorrowForecast({
+          temperature: latest?.temperature,
+          humidity: latest?.humidity,
+        }));
       } else {
-        console.error('Lỗi khi tải dữ liệu dự báo:', forecastResult.reason?.message);
+        console.error('Lỗi khi tải dữ liệu hiện tại để dự báo:', latestResult.reason?.message);
+        setForecastData([]);
       }
     } finally {
       setLoading(false);

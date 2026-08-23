@@ -21,7 +21,7 @@ exports.getTomorrowForecast = async (req, res) => {
         return res.status(200).json({
             date: tomorrow.toISOString().split('T')[0], // YYYY-MM-DD
             forecast: forecast,
-            message: "Dự báo dựa trên trung bình lịch sử của tháng tương ứng."
+            message: "Dự báo bằng mô hình Ridge huấn luyện từ dữ liệu thời tiết theo giờ của TP.HCM."
         });
 
     } catch (error) {
